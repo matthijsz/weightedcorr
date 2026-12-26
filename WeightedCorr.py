@@ -19,8 +19,10 @@ class WeightedCorr:
                 raise ValueError('No data supplied')
             if not ((isinstance(xyw, pd.DataFrame)) != (np.all([isinstance(i, pd.Series) for i in [x, y, w]]))):
                 raise TypeError('xyw should be a pd.DataFrame, or x, y, w should be pd.Series')
-            xyw = pd.concat([x, y, w], axis=1).dropna() if xyw is None else xyw.dropna()
-            self.x, self.y, self.w = (pd.to_numeric(xyw[i], errors='coerce').values for i in xyw.columns)
+            xyw = pd.concat([x, y, w], axis=1) if xyw is None else xyw
+            xyw = xyw.apply(pd.to_numeric, errors='coerce').dropna()
+            x, y, w = (col for _, col in xyw.items())
+            self.x, self.y, self.w = x.to_numpy(), y.to_numpy(), w.to_numpy(dtype=float)
             self.df = None
         elif (wcol is not None) and (df is not None):
             if (not isinstance(df, pd.DataFrame)) or (not isinstance(wcol, str)):
@@ -59,12 +61,14 @@ class WeightedCorr:
             raise ValueError('method should be one of [\'pearson\', \'spearman\']')
         cor = {'pearson': self._pearson, 'spearman': self._spearman}[method]
         if self.df is None:
+            if len(self.w) < 2 or np.all(self.x == self.x[0]) or np.all(self.y == self.y[0]):
+                return np.nan
             return cor()
         else:
             out = pd.DataFrame(np.nan, index=self.df.columns, columns=self.df.columns)
             for i, x in enumerate(self.df.columns):
-                for j, y in enumerate(self.df.columns):
-                    if i >= j:
-                        out.loc[x, y] = cor(x=pd.to_numeric(self.df[x], errors='coerce'), y=pd.to_numeric(self.df[y], errors='coerce'))
-                        out.loc[y, x] = out.loc[x, y]
+                for y in self.df.columns[:i + 1]:
+                    # Filter each pair before computing its weighted means or ranks.
+                    pair = WeightedCorr(x=self.df[x], y=self.df[y], w=self.w)
+                    out.loc[x, y] = out.loc[y, x] = pair(method)
             return out
