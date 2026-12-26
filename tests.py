@@ -77,3 +77,43 @@ class TestWeighted(unittest.TestCase):
         )(method="spearman")
 
         self.assertAlmostEqual(correct_result, result)
+
+
+class TestPairwiseComplete(unittest.TestCase):
+    def test_matrix_uses_each_pairs_observations(self):
+        df = pd.DataFrame({
+            "x": [1, 2, 3, 4, 9],
+            "y": [1, 2, 3, np.nan, 0],
+            "z": [4, 3, 2, -5, 6],
+            "w": [1, 1, 1, 10, np.nan],
+        }, index=[2, 2, 5, 8, 9])
+        for method in ("pearson", "spearman"):
+            with self.subTest(method=method):
+                result = WeightedCorr(df=df, wcol="w")(method)
+                self.assertAlmostEqual(result.loc["x", "y"], 1)
+                self.assertAlmostEqual(result.loc["y", "z"], -1)
+                # The fourth row still contributes to x vs z.
+                xz = WeightedCorr(xyw=df[["x", "z", "w"]])(method)
+                self.assertAlmostEqual(result.loc["x", "z"], xz)
+                np.testing.assert_allclose(np.diag(result), 1)
+                pd.testing.assert_frame_equal(result, result.T)
+                nullable = df.astype({"w": "Float64"})
+                pd.testing.assert_frame_equal(WeightedCorr(df=nullable, wcol="w")(method), result)
+
+    def test_missing_after_numeric_conversion(self):
+        df = pd.DataFrame({"x": [1, 2, 3, 4], "y": ["3", "2", "1", "missing"],
+                           "w": [1, 1, 1, 10]})
+        for method in ("pearson", "spearman"):
+            with self.subTest(method=method):
+                self.assertAlmostEqual(WeightedCorr(xyw=df)(method), -1)
+                self.assertAlmostEqual(WeightedCorr(df=df, wcol="w")(method).loc["x", "y"], -1)
+
+    def test_no_variation_after_dropping_missing_rows(self):
+        df = pd.DataFrame({"x": [-3, -3, 1], "y": [1, 2, np.nan],
+                           "z": [np.nan, np.nan, 2], "w": [0.1, 0.4, 1]})
+        for method in ("pearson", "spearman"):
+            with self.subTest(method=method):
+                result = WeightedCorr(df=df, wcol="w")(method)
+                self.assertTrue(np.isnan(result.loc["x", "y"]))
+                self.assertTrue(np.isnan(result.loc["y", "z"]))
+                self.assertAlmostEqual(result.loc["x", "x"], 1)
