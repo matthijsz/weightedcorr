@@ -37,7 +37,10 @@ class WeightedCorr:
 
     def _pearson(self, x=None, y=None):
         x, y = (self.x, self.y) if ((x is None) and (y is None)) else (x, y)
-        mx, my = (np.sum(i * self.w) / np.sum(self.w) for i in [x, y])
+        # Integer products can overflow before the sum promotes them.
+        weights = self.w.astype(float)
+        total = np.sum(weights)
+        mx, my = (np.sum(i * weights) / total for i in [x, y])
         return self._wcov(x, y, [mx, my]) / np.sqrt(self._wcov(x, x, [mx, mx]) * self._wcov(y, y, [my, my]))
 
     def _wrank(self, x):

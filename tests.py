@@ -25,6 +25,19 @@ def get_weighted_rank(x, w):
     return np.array(a) + np.array(b)
 
 
+class TestWeightedPearson(unittest.TestCase):
+    def test_small_integer_products(self):
+        data = pd.DataFrame({
+            'x': [100, 110, 120],
+            'y': [120, 110, 100],
+            'w': [3, 3, 3],
+        }, dtype=np.uint8)
+
+        self.assertAlmostEqual(WeightedCorr(xyw=data)(), -1.0)
+        matrix = WeightedCorr(df=data, wcol='w')()
+        self.assertAlmostEqual(matrix.loc['x', 'y'], -1.0)
+
+
 class TestUnweighted(unittest.TestCase):
     def test_unweighted(self):
         # create 2 gaussians centered at different locations
